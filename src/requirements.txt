@@ -1,0 +1,7 @@
+functions-framework==3.*
+flask==3.*
+requests==2.*
+python-dotenv==1.*
+pydantic==2.*
+google-cloud-bigquery==3.*
+google-cloud-pubsub==2.*

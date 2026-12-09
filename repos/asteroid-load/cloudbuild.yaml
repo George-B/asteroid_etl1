@@ -1,0 +1,23 @@
+substitutions:
+  _REGION: europe-west1
+  _RUNTIME: python312
+
+steps:
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-load-function'
+    args:
+      - gcloud
+      - functions
+      - deploy
+      - load_http
+      - --gen2
+      - --runtime=${_RUNTIME}
+      - --region=${_REGION}
+      - --source=.
+      - --entry-point=load_http
+      - --trigger-http
+      - --no-allow-unauthenticated
+      - --set-env-vars=GCP_PROJECT_ID=${PROJECT_ID}
+      - --update-labels=version=${TAG_NAME}
+options:
+  logging: CLOUD_LOGGING_ONLY

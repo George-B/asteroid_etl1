@@ -1,0 +1,42 @@
+substitutions:
+  _REGION: europe-west1
+  _RUNTIME: python312
+  _PUBSUB_TOPIC: asteroid-missing-dates
+
+steps:
+  - name: 'python:3.12-slim'
+    id: 'run-unit-tests'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        pip install --no-cache-dir -r src/requirements.txt pytest
+        PYTHONPATH=./src pytest tests/
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-launch-fn'
+    waitFor: ['run-unit-tests']
+    args: ['gcloud', 'functions', 'deploy', 'launch_http', '--gen2', '--runtime=${_RUNTIME}', '--region=${_REGION}', '--source=./src', '--entry-point=launch_http', '--trigger-http', '--no-allow-unauthenticated', '--set-env-vars=GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${_REGION},PUBSUB_TOPIC_ID=${_PUBSUB_TOPIC}', '--update-labels=version=${TAG_NAME}']
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-extract-fn'
+    waitFor: ['run-unit-tests']
+    args: ['gcloud', 'functions', 'deploy', 'extract_http', '--gen2', '--runtime=${_RUNTIME}', '--region=${_REGION}', '--source=./src', '--entry-point=extract_http', '--trigger-http', '--no-allow-unauthenticated', '--update-labels=version=${TAG_NAME}']
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-transform-fn'
+    waitFor: ['run-unit-tests']
+    args: ['gcloud', 'functions', 'deploy', 'transform_http', '--gen2', '--runtime=${_RUNTIME}', '--region=${_REGION}', '--source=./src', '--entry-point=transform_http', '--trigger-http', '--no-allow-unauthenticated', '--update-labels=version=${TAG_NAME}']
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-load-fn'
+    waitFor: ['run-unit-tests']
+    args: ['gcloud', 'functions', 'deploy', 'load_http', '--gen2', '--runtime=${_RUNTIME}', '--region=${_REGION}', '--source=./src', '--entry-point=load_http', '--trigger-http', '--no-allow-unauthenticated', '--set-env-vars=GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${_REGION}', '--update-labels=version=${TAG_NAME}']
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-workflow'
+    waitFor: ['deploy-extract-fn', 'deploy-transform-fn', 'deploy-load-fn']
+    args: ['gcloud', 'workflows', 'deploy', 'asteroid-etl-workflow', '--source=workflows/asteroid_etl.yaml', '--location=${_REGION}']
+
+options:
+  logging: CLOUD_LOGGING_ONLY
